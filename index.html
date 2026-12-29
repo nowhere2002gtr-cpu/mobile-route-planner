@@ -23,8 +23,19 @@ h1,.entry b,h2{color:#102f55}
 .hero small{color:#f1faff}.hero button{background:#ffffff22;color:#fff}.hero .warn,.warn{background:#fff0d8;color:#913809}.flag{color:#ab3c14}.pin.alert{border-color:#cf521f}.pin{border-color:#0078bc}.entry:not([open]) .pin:after{background:#c5e3f8}.entry .task{color:#425c77}.chev{color:#527599}.endrow .pin{background:#0078bc}
 .dark,.routefoot a:first-child{background:#0758b7;color:white}.pill,#live,.num,.order button{background:#e6f5ff;color:#005398}
 input,textarea,select{background:#f5faff;border-color:#dce9f5;color:#12365b}.pick input{accent-color:#005abb}.pick{color:#12365b;border-color:var(--line)}dialog::backdrop{background:#06295866}#notice{background:#0b386c}nav{background:#ffffffef;border-color:#d8e8f6}nav button.on{color:#0058b9}
+
+#date{font-size:17px;white-space:nowrap}
+body:has(#picker[open]){overflow:hidden}
+#picker{margin:auto auto 0;width:100%;max-width:540px;max-height:95dvh;border-radius:26px 26px 0 0;padding:10px 20px calc(18px + env(safe-area-inset-bottom));background:#fcfdff;color:#102f55}
+#picker .row button{min-width:54px;font-size:17px}#picker .row button:last-child{font-weight:700}
+#rollers{--step:clamp(36px,10dvh,46px);display:grid;grid-template-columns:1.3fr 1fr 1fr;position:relative;margin:14px 0;isolation:isolate}
+#rollers:before{content:"";position:absolute;inset:40% 0;background:#e1f1ff;border-radius:14px;z-index:-1}
+.roller{height:calc(5 * var(--step));padding-block:calc(2 * var(--step));scroll-snap-type:y mandatory;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(transparent,#000 36%,#000 64%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 36%,#000 64%,transparent)}
+.roller::-webkit-scrollbar{display:none}.roller div{height:var(--step);line-height:var(--step);scroll-snap-align:center;cursor:pointer;font-size:21px;color:#45617a;text-align:center;user-select:none;-webkit-user-select:none}.roller .focus{font-weight:650;color:#004f9f;font-size:23px}#chosen{font-size:16px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){#picker[open]{animation:rise .22s ease-out}@keyframes rise{from{transform:translateY(60px);opacity:.4}}}
 </style>
-<header><div><small>外勤</small><h1 id="heading">我的路線</h1></div><input type=date id=date aria-label=選日期 onchange="if(value)go(value)"></header>
+<header><div><small>外勤</small><h1 id="heading">我的路線</h1></div><button id=date aria-label="選日期" aria-haspopup="dialog" onclick="openWheel()"></button></header>
+<dialog id=picker aria-labelledby=pickTitle><div class=row><button class=text onclick="$('picker').close()">取消</button><strong id=pickTitle>選擇日期</strong><button class=text onclick="finishWheel()">完成</button></div><div id=rollers><div id=w0 aria-label="年" tabindex=0 role=spinbutton class=roller></div><div id=w1 aria-label="月" tabindex=0 role=spinbutton class=roller></div><div id=w2 aria-label="日" tabindex=0 role=spinbutton class=roller></div></div><div class=row><output id=chosen></output><button onclick="setWheel(today())">今天</button></div></dialog>
 <div id=storage></div><main id=app>請用 Safari 或 Chrome 開啟。</main><nav id=nav></nav><dialog id=modal><form id=form></form></dialog><div hidden id=notice role=status></div>
 <script id=seed type=application/json>null</script>
 <script>
@@ -63,13 +74,34 @@ return '<details class=entry><summary><span class=clock>'+fmt(arr)+'<small>'+fmt
 function routePanel(a,o){let p=plan(a,o),bad=p.rows.filter(r=>r.bad).length,late=p.back-1080
 return '<section class=hero><div class=metrics><div><small>公司出發</small><b>'+o.start+'</b></div><div><small>預計回公司</small><b>'+(a.length?fmt(p.back):'—')+'</b></div><div><small>站數</small><b>'+a.length+'</b></div></div><div class=row><div><small>全程 '+duration(p.total)+'</small> '+(bad?'<span class=warn>'+bad+' 站需改約</span>':'')+'</div>'+button('調整時間','settings()')+'</div>'+(late>0?'<span class=warn>超時 '+late+' 分</span>':'')+(p.rows.some(r=>r.l.unknown)||p.ret.unknown?'<p class=warn>未知車程暫用 30 分，請核對</p>':'')+'</section><div class=tools>'+button('今天','go(today())')+button('選站','choose()')+button('優先試排','sortDay()')+button('＋ 新增站','edit(-1)')+'</div><article class=timeline>'+(a.length?p.rows.map(stopView).join('')+'<div class=endrow><span class=clock>'+fmt(p.back)+'</span><span class=pin></span><div class=row><b>公司</b>'+map(base==='公司'?'':base)+'</div></div>':'<p>請選站或新增行程。</p>')+'</article><p class=sub>上排抵達，下排離開。點診所可換序、導航或寫紀錄。</p><div class=routefoot>'+links(a)+'</div><details><summary>車程與估時說明</summary><p class=sub>'+esc(base)+'<br>開車 '+p.drive+' 分（含回程 '+p.ret.minutes+' 分） · 現場 '+p.work+' 分 · 等待 '+p.wait+' 分<br>09:00–18:00，車程為估值，未含停車與午休。需改約仍依序試算，請核對分院與門診。</p></details>'}
 function move(i,k){let a=jobs(),x=db.jobs.indexOf(a[i]),y=db.jobs.indexOf(a[i+k]);if(y<0)return;[db.jobs[x],db.jobs[y]]=[db.jobs[y],db.jobs[x]];save('已調整，請核對各段車程');let row=document.querySelectorAll('.entry')[i+k];if(row){row.open=true;row.scrollIntoView({block:'nearest'})}}
+const wheels=[0,1,2].map(i=>$('w'+i)),heightOf=w=>w.firstChild.getBoundingClientRect().height
+function wheelValue(w){return +w.dataset.lo+Math.max(0,Math.min(w.childElementCount-1,Math.round(w.scrollTop/heightOf(w))))}
+function alignWheel(w,val,smooth=false){w.scrollTo({top:(val-Number(w.dataset.lo))*heightOf(w),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'})}
+function fillWheel(i,lo,hi,val){
+let w=wheels[i];w.dataset.lo=lo;w.setAttribute('aria-valuemin',lo);w.setAttribute('aria-valuemax',hi)
+w.innerHTML=Array.from({length:hi-lo+1},(_,n)=>'<div data-n="'+(lo+n)+'">'+(lo+n)+'年 月 日'.split(' ')[i]+'</div>').join('')
+alignWheel(w,val)}
+function syncWheel(){
+let [y,m,day]=wheels.map(wheelValue),limit=new Date(y,m,0).getDate()
+day=Math.min(day,limit)
+if(wheels[2].childElementCount!==limit)fillWheel(2,1,limit,day)
+let vals=[y,m,day]
+wheels.forEach((w,i)=>{let n=vals[i];if(w.getAttribute('aria-valuenow')!==String(n)||!w.querySelector('.focus')){w.querySelector('.focus')?.classList.remove('focus');w.children[n-w.dataset.lo].classList.add('focus');w.setAttribute('aria-valuenow',n)}})
+let iso=vals.map(n=>String(n).padStart(2,'0')).join('-')
+$('chosen').textContent=iso.replaceAll('-','/')+' 週'+'日一二三四五六'[new Date(iso).getUTCDay()]
+return iso}
+function setWheel(s){let [y,m,n]=s.split('-').map(Number);fillWheel(0,Math.min(1900,y),Math.max(2100,y),y);fillWheel(1,1,12,m);fillWheel(2,1,new Date(y,m,0).getDate(),n);syncWheel()}
+function openWheel(){$('picker').showModal();setWheel(d)}
+function finishWheel(){d=syncWheel();$('picker').close();render();scrollTo(0,0)}
+let frame=0
+wheels.forEach(w=>{w.onscroll=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if($('picker').open)syncWheel()})};w.onclick=e=>{if(e.target.dataset.n)alignWheel(w,+e.target.dataset.n,true)};w.onkeydown=e=>{if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();alignWheel(w,wheelValue(w)+(e.key==='ArrowDown'?1:-1))}}})
 function go(x){d=x;tab=0;render()}
 function change(i){tab=i;render();scrollTo(0,0)}
 function card(j,r,i){let k=db.jobs.indexOf(j),l=latest(j);return '<article><div class=row><strong>'+(r?'<span class=num>'+(i+1)+'</span>'+fmt(r.start)+' – '+fmt(r.end):j.date)+'</strong><span class="'+(l.state===2?'warn':'pill')+'">'+levels[j.priority]+' · '+states[l.state]+'</span></div><h2>'+esc(j.n)+'</h2><p>'+esc(j.task)+'</p><small>'+esc(j.addr||'地址待補')+'</small>'+(r?'<p class=sub>車程 '+r.l.minutes+' 分 ・ '+fmt(r.arr)+' 到達'+(r.start>r.arr?' ・ 等 '+(r.start-r.arr)+' 分':'')+'</p><p class=sub>門診 '+esc(j.hours||'待核對')+' ／ 到訪 '+esc(j.slot||'不限')+(j.ok?' 已約':' 暫排')+'</p>'+(r.bad?'<span class=warn>需改約 · '+(r.late?'超出時段 '+r.late+' 分':'時段無交集')+'</span>':''):'')+(l.next?'<p class=warn>'+l.due+' · '+esc(l.next)+'</p>':'')+'<div class=actions>'+(r?button('↑','move('+i+',-1)','up')+button('↓','move('+i+',1)','down'):'')+button('編輯','edit('+k+')')+map(j.addr)+button('紀錄','logJob('+k+')','dark')+'</div>'+historyOf(j)+'</article>'}
 function historyOf(j){return j.logs.length?'<details><summary>歷程 · '+j.logs.length+' 筆</summary>'+j.logs.slice().reverse().map(l=>'<hr><pre>'+esc(line(l))+'</pre>'+l.photos.map(p=>'<img loading=lazy alt=現場照片 src="'+p+'">').join('')).join('')+'</details>':''}
 function line(l){return [l.date+' '+states[l.state]+' ／ '+l.n+' ・ '+l.id,l.task,l.note,l.next?'追蹤 '+l.due+' '+l.next:''].filter(Boolean).join('\n')}
 function render(){
-$('date').value=d;$('heading').textContent=['我的路線','案件追蹤','工作日誌'][tab];$('nav').innerHTML=['行程','追蹤','日誌'].map((s,i)=>button(icon(i)+s,'change('+i+')',tab===i?'on':'')).join('')
+$('date').textContent=d.replaceAll('-','/')+' ⌄';$('heading').textContent=['我的路線','案件追蹤','工作日誌'][tab];$('nav').innerHTML=['行程','追蹤','日誌'].map((s,i)=>button(icon(i)+s,'change('+i+')',tab===i?'on':'')).join('')
 let a=jobs(),o=opts(),{rows,back}=plan(a,o),bad=rows.filter(r=>r.bad).length
 if(tab===0){$('app').innerHTML='<div class=week>'+Array.from({length:7},(_,i)=>{let x=add(d,i);return button('<span>'+'日一二三四五六'[new Date(x).getUTCDay()]+'</span>'+Number(x.slice(-2))+'<i class="'+(db.jobs.some(j=>j.date===x&&!j.skip)?'dot':'empty')+'"></i>',"go('"+x+"')",i?'':'on')}).join('')+'</div>'+routePanel(a,o);document.querySelector('.up')?.setAttribute('disabled','');document.querySelectorAll('.down')[a.length-1]?.setAttribute('disabled','')}
 else if(tab===1){$('app').innerHTML='<p class=sub>跨日期搜尋，依追蹤期限排序。</p><input id=q placeholder="搜尋診所、案號、問題或紀錄" oninput="filterJobs()"><div class=row><select id=statusF onchange="filterJobs()"><option value=-1>未結案</option><option value=-2>全部狀態</option>'+options(states,9)+'</select><select id=prio onchange="filterJobs()"><option value=-1>全部優先級</option>'+options(levels,9)+'</select>'+button('清除','render()')+'</div><div id=list></div>';filterJobs()}
