@@ -33,6 +33,13 @@ body:has(#picker[open]){overflow:hidden}
 .roller{height:calc(5 * var(--step));padding-block:calc(2 * var(--step));scroll-snap-type:y mandatory;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(transparent,#000 36%,#000 64%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 36%,#000 64%,transparent)}
 .roller::-webkit-scrollbar{display:none}.roller div{height:var(--step);line-height:var(--step);scroll-snap-align:center;cursor:pointer;font-size:21px;color:#45617a;text-align:center;user-select:none;-webkit-user-select:none}.roller .focus{font-weight:650;color:#004f9f;font-size:23px}#chosen{font-size:16px;font-weight:600}
 @media(prefers-reduced-motion:no-preference){#picker[open]{animation:rise .22s ease-out}@keyframes rise{from{transform:translateY(60px);opacity:.4}}}
+
+.week{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;gap:0;position:relative;user-select:none;-webkit-user-select:none;padding:4px 0}
+.week::-webkit-scrollbar{display:none}
+.week button{flex:0 0 calc(100% / 7);scroll-snap-align:center;transition:background-color .14s,color .14s,transform .14s;transform:none;-webkit-tap-highlight-color:transparent}
+.week button.on{transform:scale(1);box-shadow:0 2px 5px #0757b424}
+.week button:not(.on) i.dot{background:#0078bc}
+@media(prefers-reduced-motion:reduce){.week button{transition:none}}
 </style>
 <header><div><small>外勤</small><h1 id="heading">我的路線</h1></div><button id=date aria-label="選日期" aria-haspopup="dialog" onclick="openWheel()"></button></header>
 <dialog id=picker aria-labelledby=pickTitle><div class=row><button class=text onclick="$('picker').close()">取消</button><strong id=pickTitle>選擇日期</strong><button class=text onclick="finishWheel()">完成</button></div><div id=rollers><div id=w0 aria-label="年" tabindex=0 role=spinbutton class=roller></div><div id=w1 aria-label="月" tabindex=0 role=spinbutton class=roller></div><div id=w2 aria-label="日" tabindex=0 role=spinbutton class=roller></div></div><div class=row><output id=chosen></output><button onclick="setWheel(today())">今天</button></div></dialog>
@@ -100,10 +107,31 @@ function change(i){tab=i;render();scrollTo(0,0)}
 function card(j,r,i){let k=db.jobs.indexOf(j),l=latest(j);return '<article><div class=row><strong>'+(r?'<span class=num>'+(i+1)+'</span>'+fmt(r.start)+' – '+fmt(r.end):j.date)+'</strong><span class="'+(l.state===2?'warn':'pill')+'">'+levels[j.priority]+' · '+states[l.state]+'</span></div><h2>'+esc(j.n)+'</h2><p>'+esc(j.task)+'</p><small>'+esc(j.addr||'地址待補')+'</small>'+(r?'<p class=sub>車程 '+r.l.minutes+' 分 ・ '+fmt(r.arr)+' 到達'+(r.start>r.arr?' ・ 等 '+(r.start-r.arr)+' 分':'')+'</p><p class=sub>門診 '+esc(j.hours||'待核對')+' ／ 到訪 '+esc(j.slot||'不限')+(j.ok?' 已約':' 暫排')+'</p>'+(r.bad?'<span class=warn>需改約 · '+(r.late?'超出時段 '+r.late+' 分':'時段無交集')+'</span>':''):'')+(l.next?'<p class=warn>'+l.due+' · '+esc(l.next)+'</p>':'')+'<div class=actions>'+(r?button('↑','move('+i+',-1)','up')+button('↓','move('+i+',1)','down'):'')+button('編輯','edit('+k+')')+map(j.addr)+button('紀錄','logJob('+k+')','dark')+'</div>'+historyOf(j)+'</article>'}
 function historyOf(j){return j.logs.length?'<details><summary>歷程 · '+j.logs.length+' 筆</summary>'+j.logs.slice().reverse().map(l=>'<hr><pre>'+esc(line(l))+'</pre>'+l.photos.map(p=>'<img loading=lazy alt=現場照片 src="'+p+'">').join('')).join('')+'</details>':''}
 function line(l){return [l.date+' '+states[l.state]+' ／ '+l.n+' ・ '+l.id,l.task,l.note,l.next?'追蹤 '+l.due+' '+l.next:''].filter(Boolean).join('\n')}
+function mountWeek(){
+const strip=document.querySelector('.week'),center=45,busy=new Set(db.jobs.filter(j=>!j.skip).map(j=>j.date))
+strip.innerHTML=Array.from({length:91},(_,i)=>{let x=add(d,i-center);return '<button type=button data-day="'+x+'" aria-label="'+x+'" tabindex="'+(i===center?0:-1)+'"><span>'+'日一二三四五六'[new Date(x).getUTCDay()]+'</span>'+Number(x.slice(-2))+'<i class="'+(busy.has(x)?'dot':'empty')+'"></i></button>'}).join('')
+const el=strip.children,step=()=>strip.getBoundingClientRect().width/7,idx=()=>Math.max(3,Math.min(87,Math.round(strip.scrollLeft/step())+3))
+let selected,timer,held=false
+function mark(i){if(selected===el[i])return
+if(selected){selected.classList.remove('on');selected.removeAttribute('aria-current');selected.tabIndex=-1}
+selected=el[i];selected.classList.add('on');selected.setAttribute('aria-current','date');selected.tabIndex=0}
+function slide(i,smooth=true){strip.scrollTo({left:(i-3)*step(),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'})}
+function settle(){if(held||!strip.isConnected||$('picker').open||$('modal').open)return
+let i=idx();if(Math.abs(strip.scrollLeft-(i-3)*step())>2){slide(i);return}
+mark(i);let x=el[i].dataset.day;if(x!==d)go(x)}
+function later(){clearTimeout(timer);timer=setTimeout(settle,155)}
+strip.ontouchstart=()=>{held=true;clearTimeout(timer)}
+strip.ontouchend=strip.ontouchcancel=()=>{held=false;later()}
+strip.onscroll=()=>{mark(idx());later()}
+strip.onclick=e=>{let b=e.target.closest('button');if(b){slide(Array.prototype.indexOf.call(el,b));later()}}
+strip.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();slide(idx()+(e.key==='ArrowLeft'?-1:1))}}
+strip.onwheel=e=>{if(!e.ctrlKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();slide(idx()+Math.sign(e.deltaY))}}
+mark(center);slide(center,false)
+}
 function render(){
 $('date').textContent=d.replaceAll('-','/')+' ⌄';$('heading').textContent=['我的路線','案件追蹤','工作日誌'][tab];$('nav').innerHTML=['行程','追蹤','日誌'].map((s,i)=>button(icon(i)+s,'change('+i+')',tab===i?'on':'')).join('')
 let a=jobs(),o=opts(),{rows,back}=plan(a,o),bad=rows.filter(r=>r.bad).length
-if(tab===0){$('app').innerHTML='<div class=week>'+Array.from({length:7},(_,i)=>{let x=add(d,i);return button('<span>'+'日一二三四五六'[new Date(x).getUTCDay()]+'</span>'+Number(x.slice(-2))+'<i class="'+(db.jobs.some(j=>j.date===x&&!j.skip)?'dot':'empty')+'"></i>',"go('"+x+"')",i?'':'on')}).join('')+'</div>'+routePanel(a,o);document.querySelector('.up')?.setAttribute('disabled','');document.querySelectorAll('.down')[a.length-1]?.setAttribute('disabled','')}
+if(tab===0){$('app').innerHTML='<div class=week aria-label="左右滑動選擇日期"></div>'+routePanel(a,o);mountWeek();document.querySelector('.up')?.setAttribute('disabled','');document.querySelectorAll('.down')[a.length-1]?.setAttribute('disabled','')}
 else if(tab===1){$('app').innerHTML='<p class=sub>跨日期搜尋，依追蹤期限排序。</p><input id=q placeholder="搜尋診所、案號、問題或紀錄" oninput="filterJobs()"><div class=row><select id=statusF onchange="filterJobs()"><option value=-1>未結案</option><option value=-2>全部狀態</option>'+options(states,9)+'</select><select id=prio onchange="filterJobs()"><option value=-1>全部優先級</option>'+options(levels,9)+'</select>'+button('清除','render()')+'</div><div id=list></div>';filterJobs()}
 else {let ls=db.jobs.flatMap(j=>j.logs).filter(l=>l.date===d),open=db.jobs.filter(j=>latest(j).state!==3&&j.date<=d);$('app').innerHTML='<article><h2>日報預覽 · '+ls.length+' 筆</h2><textarea id=report rows=10 readonly>'+esc(['外勤 ｜ '+d,...ls.map(line),'目前未結案（排程至本日） '+open.length+' 件',...open.map(j=>j.n+' · '+j.task+' '+(latest(j).due||'')+' '+(latest(j).next||''))].join('\n\n'))+'</textarea><div class=actions>'+button('複製日報','copyText()','dark')+(navigator.share?button('分享文字','shareText()'):'')+'</div><small>請自行核對再貼到 Telegram，不含照片。</small></article>'+button('下載完整備份（含照片）','backup()','wide')+'<p class=sub>備份是可獨立開啟的 HTML，含明文資料，請妥善保管。資料僅存目前瀏覽器，不會同步公司系統。</p>'+db.jobs.filter(j=>j.logs.some(l=>l.date===d)).map(j=>card(j)).join('')}}
 function filterJobs(){let a=db.jobs.filter(j=>(+v('statusF')===-2||(+v('statusF')===-1?latest(j).state!==3:latest(j).state===+v('statusF')))&&(+v('prio')===-1||+v('prio')===j.priority)&&[j.n,j.id,j.task,j.addr,...j.logs.map(line)].join('').toLowerCase().includes(v('q').toLowerCase())).sort((a,b)=>(latest(a).due||'9999').localeCompare(latest(b).due||'9999'));$('list').innerHTML=a.map(j=>card(j)).join('')||'<article>沒有符合的案件</article>'}
